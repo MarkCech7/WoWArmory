@@ -262,3 +262,50 @@ export function ItemSetTooltip({
     </div>
   );
 }
+
+export function IsArenaSeasonItem(props: {
+  item_name: string;
+  item_level: number;
+}): string | null {
+  const itemName = props.item_name;
+  const itemLevel = props.item_level;
+
+  const regexGladiator = /^Gladiator's/;
+  const regexMerciless = /^Merciless Gladiator's/;
+  const regexVengeful = /^Vengeful Gladiator's/;
+  const regexBrutal = /^Brutal Gladiator's/;
+  const regexDeadly = /^Deadly Gladiator's/;
+  const regexFurious = /^Furious Gladiator's/;
+  const regexRelentless = /^Relentless Gladiator's/;
+  const regexWrathful = /^Wrathful Gladiator's/;
+
+  switch (true) {
+    case regexGladiator.test(itemName):
+      return "Season 1";
+    case regexMerciless.test(itemName):
+      return "Season 2";
+    case regexVengeful.test(itemName):
+      return "Season 3";
+    case regexBrutal.test(itemName):
+      return "Season 4";
+    case regexDeadly.test(itemName):
+      return "Season 5";
+    case regexFurious.test(itemName):
+      if (itemLevel === 252) {
+        return "Season 6 Elite";
+      }
+      return "Season 6";
+    case regexRelentless.test(itemName):
+      if (itemLevel === 258) {
+        return "Season 7 Elite";
+      }
+      return "Season 7";
+    case regexWrathful.test(itemName):
+      if (itemLevel === 277) {
+        return "Season 8 Elite";
+      }
+      return "Season 8";
+  }
+
+  return null;
+}

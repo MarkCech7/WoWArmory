@@ -61,6 +61,34 @@ TWO_HAND_INVENTORY_TYPE = {17}
 LOWERCASE_WORDS = {"of", "the", "and", "in", "a", "an", "to"}
 CURRENT_MAX_LEVEL = 80
 
+# mapping of item Id to item Name for overriding
+ITEM_ICON_OVERRIDES = {
+    51475: "inv_gauntlets_100_paladin",
+    50706: "spell_holy_championsbond",
+    47131: "inv_misc_token_argentdawn3",
+}
+
+OP_LESS_THAN     = 2  # 
+OP_GREATER_THAN  = 3  # > (value: >= value+1)
+OP_GREATER_EQUAL = 5  # >=
+OP_EQUAL         = 1
+OP_NOT_EQUAL     = 6
+OP_LESS_EQUAL    = 4
+
+GEM_COLOR_NAMES = {
+    1: "Meta",
+    2: "Red",
+    3: "Yellow",
+    4: "Blue",
+    5: "Purple",
+    6: "Green",
+    7: "Orange",
+    8: "Prismatic",
+}
+
+def apply_item_icon_override(item_id: int, default_icon: str) -> str:
+    return ITEM_ICON_OVERRIDES.get(item_id, default_icon)
+
 def get_class_name(class_id: int) -> str:
     return CLASS_NAMES.get(class_id, "")
 
@@ -370,3 +398,33 @@ def resolve_single_spell_description(spell_id: int, description: str, cursor) ->
     resolve_spell_descriptions([item], cursor)
 
     return item["description"]
+
+
+
+META_GEM_REQUIREMENTS = {
+    41398: """Requires at least 1 Red Gem
+    Requires at least 1 Yellow Gem
+    Requires at least 1 Blue Gem""",
+    41285: "Requires at least 2 Blue Gems",
+    41380: """Requires at least 2 Blue Gems
+    Requires at least 1 Red Gem""",
+    41401: """Requires at least 1 Red Gem
+    Requires at least 1 Yellow Gem
+    Requires at least 1 Blue Gem""",
+    41400: """Requires at least 1 Red Gem
+    Requires at least 1 Yellow Gem
+    Requires at least 1 Blue Gem""",
+    41333: "Requires at least 3 Red Gems",
+    41396: """Requires at least 2 Red Gems
+    Requires at least 1 Blue Gem""",
+    25896: "Requires at least 3 Blue Gems",
+    41376: "Requires at least 2 Red Gems",
+    41377: """Requires at least 2 Blue Gems
+    Requires at least 1 Red Gem""",
+    41381: """Requires at least 2 Yellow Gems
+    Requires at least 1 Blue Gem""",
+    32409: """Requires at least 2 Red Gems
+    Requires at least 2 Yellow Gems
+    Requires at least 2 Blue Gems""",
+    41397: "Requires at least 3 Blue Gems", #todo powerful earthsiege is last in dict
+}

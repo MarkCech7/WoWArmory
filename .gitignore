@@ -14,3 +14,4 @@ __pycache__/
 chroma_db_articles/
 chroma_db_characters/
 oldcode.py
+renderer/

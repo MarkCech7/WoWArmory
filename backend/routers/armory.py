@@ -2,7 +2,7 @@ import re
 from fastapi import APIRouter, HTTPException
 from db import get_characters_connection
 from rag import index_character
-from utils import get_class_name, get_slot_name, get_race_name, compute_average_item_level, resolve_spell_descriptions
+from utils import GEM_COLOR_NAMES, OP_LESS_THAN, OP_GREATER_EQUAL, OP_GREATER_THAN, OP_EQUAL, OP_NOT_EQUAL, OP_LESS_EQUAL, apply_item_icon_override, get_class_name, get_slot_name, get_race_name, compute_average_item_level, resolve_spell_descriptions
 from glyph_utils import GLYPH_ICON_MAP, GLYPH_ICON_MAP_OVERRIDE
 
 router = APIRouter()
@@ -120,6 +120,41 @@ def load_character(name: str) -> dict:
                         enchantments.append({"index": idx / 3, **enchant})
                 new_item = ({**item, "enchantments": enchantments})
                 new_item["slot_name"] = get_slot_name(item["inventory_type"])
+                new_item["icon_name"] = apply_item_icon_override(new_item["item_entry"], item["icon_name"])
+                if item["slot"] == 0:
+                    meta_enchant = next(
+                        (e for e in enchantments if e["index"] == 2), None
+                    )
+                    if meta_enchant:
+                        meta_enchant_id = meta_enchant["id"]
+
+                        cursor.execute("""
+                            SELECT
+                                cond.ID,
+                                cond.LtOperandType1, cond.LtOperandType2, cond.LtOperandType3,
+                                cond.LtOperandType4, cond.LtOperandType5,
+                                cond.LtOperand1, cond.LtOperand2, cond.LtOperand3,
+                                cond.LtOperand4, cond.LtOperand5,
+                                cond.Operator1, cond.Operator2, cond.Operator3,
+                                cond.Operator4, cond.Operator5,
+                                cond.RtOperandType1, cond.RtOperandType2, cond.RtOperandType3,
+                                cond.RtOperandType4, cond.RtOperandType5,
+                                cond.RtOperand1, cond.RtOperand2, cond.RtOperand3,
+                                cond.RtOperand4, cond.RtOperand5,
+                                cond.Logic1, cond.Logic2, cond.Logic3,
+                                cond.Logic4, cond.Logic5
+                            FROM web.spell_item_enchantment_condition AS cond
+                            INNER JOIN web.spell_item_enchantment AS sie
+                                ON sie.ConditionID = cond.ID
+                            WHERE sie.ID = %s
+                        """, (meta_enchant_id,))
+
+                        meta_condition = cursor.fetchone()
+                        if meta_condition:
+                            meta_enchant["meta_gem_conditions"] = build_meta_gem_condition_tooltip(meta_condition)
+                        else:
+                            meta_enchant["meta_gem_conditions"] = []
+                            
                 equipped_items.append(new_item)
 
             for item in equipped_items:
@@ -622,12 +657,70 @@ def get_glyph_icons(cursor, rows: list[dict], char_class_id: int) -> dict[int, s
 
     return icon_map
 
+
+def build_meta_gem_condition_tooltip(condition: dict) -> list[str]:
+    """
+    Converts a spell_item_enchantment_condition row into human-readable requirement lines.
+    """
+    lines = []
+
+    for i in range(1, 6):
+        lt_type  = condition.get(f"LtOperandType{i}", 0) or 0
+        operator = condition.get(f"Operator{i}", 0) or 0
+        rt_type  = condition.get(f"RtOperandType{i}", 0) or 0
+        rt_op    = condition.get(f"RtOperand{i}", 0) or 0
+
+        if lt_type == 0 or operator == 0:
+            continue
+
+        lt_color = GEM_COLOR_NAMES.get(lt_type, f"Color{lt_type}")
+
+        if rt_type == 0:
+            value = rt_op
+            if operator == OP_GREATER_EQUAL:
+                gem_word = "gem" if value == 1 else "gems"
+                lines.append(f"Requires at least {value} {lt_color} {gem_word}")
+            elif operator == OP_GREATER_THAN:
+                actual = value + 1
+                gem_word = "gem" if actual == 1 else "gems"
+                lines.append(f"Requires at least {actual} {lt_color} {gem_word}")
+            elif operator == OP_LESS_THAN:
+                gem_word = "gem" if value == 1 else "gems"
+                lines.append(f"Requires less than {value} {lt_color} {gem_word}")
+            elif operator == OP_LESS_EQUAL:
+                gem_word = "gem" if value == 1 else "gems"
+                lines.append(f"Requires at most {value} {lt_color} {gem_word}")
+            elif operator == OP_EQUAL:
+                gem_word = "gem" if value == 1 else "gems"
+                lines.append(f"Requires exactly {value} {lt_color} {gem_word}")
+            elif operator == OP_NOT_EQUAL:
+                gem_word = "gem" if value == 1 else "gems"
+                lines.append(f"Requires any number but {value} {lt_color} {gem_word}")
+        else:
+            rt_color = GEM_COLOR_NAMES.get(rt_type, f"Color{rt_type}")
+            if operator == OP_GREATER_THAN:
+                lines.append(f"Requires more {lt_color} gems than {rt_color} gems")
+            elif operator == OP_LESS_THAN:
+                lines.append(f"Requires more {rt_color} gems than {lt_color} gems")
+            elif operator == OP_GREATER_EQUAL:
+                lines.append(f"Requires at least as many {lt_color} gems as {rt_color} gems")
+            elif operator == OP_EQUAL:
+                lines.append(f"Requires an equal number of {lt_color} and {rt_color} gems")
+            elif operator == OP_NOT_EQUAL:
+                lines.append(f"Requires a different number of {lt_color} and {rt_color} gems")
+
+    return lines
+
 @router.get("/armory/{name}")
 def get_armory(name: str):
     data = load_character(name)
 
     if not data:
         raise HTTPException(status_code=404, detail="Character not found")
-    index_character(data)
+    
+    try:
+        index_character(data)
+    except Exception as e:
+        print(f"Warning: Could not index character: {e}")
 
     return data

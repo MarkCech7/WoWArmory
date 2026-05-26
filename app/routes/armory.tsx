@@ -18,6 +18,7 @@ import {
   formatSecondaryStats,
   formatSpellTooltip,
   ItemSetTooltip,
+  IsArenaSeasonItem,
 } from "~/components/item";
 import {
   getSlotName,
@@ -56,7 +57,12 @@ type ItemSetInfo = {
   pieces: SetPiece[];
   spells: SetSpell[];
 };
-type Enchantment = { index: number; id: number; name: string };
+type Enchantment = {
+  index: number;
+  id: number;
+  name: string;
+  meta_gem_conditions?: string[];
+};
 type EquippedItem = {
   item_guid: number;
   item_entry: number;
@@ -220,6 +226,12 @@ function ArmorSlot(props: {
   const hasAnySocket = socketColors.some(Boolean);
   const shouldAddSpacer = hasEnchant || hasAnySocket;
 
+  const itemGreenText =
+    IsArenaSeasonItem({
+      item_name: props.slot.item_name,
+      item_level: props.slot.item_level,
+    }) || (isHeroic(props.slot.flags1) ? "Heroic" : null);
+
   return (
     <Tooltip.Provider>
       <Tooltip.Root>
@@ -370,15 +382,15 @@ function ArmorSlot(props: {
               {props.slot.item_name}
             </div>
             <div className="text-wow-uncommon">
-              {isHeroic(props.slot.flags1) && (
+              {itemGreenText && (
                 <span
                   className={
-                    getSeasonalText(props.slot.item_entry)
+                    itemGreenText.includes("Season")
                       ? "text-wow-season"
                       : "text-wow-heroic"
                   }
                 >
-                  {getSeasonalText(props.slot.item_entry) || "Heroic"}
+                  {itemGreenText}
                 </span>
               )}
             </div>
@@ -439,6 +451,7 @@ function ArmorSlot(props: {
             {[0, 1, 2].map((idx) => {
               const gem = enchantments[idx + 2]; // enchantments 2,3,4
               const socketColor = socketColors[idx];
+              const isMetaGem = props.slot.slot === 0;
 
               if (!socketColor) return null;
 
@@ -447,7 +460,21 @@ function ArmorSlot(props: {
                   <div>{getGemIconById(gem?.id, socketColor)}</div>
 
                   {gem ? (
-                    <div>{gem.name}</div>
+                    <div className="flex flex-col gap-[-5px]">
+                      <div>{gem.name}</div>
+                      {isMetaGem &&
+                        (gem.meta_gem_conditions ?? []).length > 0 && (
+                          <div className="">
+                            {gem.meta_gem_conditions?.map(
+                              (condition: string, i: number) => (
+                                <div key={i} className="leading-tight pl-2">
+                                  {condition}
+                                </div>
+                              ),
+                            )}
+                          </div>
+                        )}
+                    </div>
                   ) : (
                     <div className="text-wow-gray">
                       {socketNames[socketColor]}
@@ -577,7 +604,7 @@ export default function Armory(props: Route.ComponentProps) {
           <div className="pt-2 pb-2">
             <div className="relative w-full">
               <div className="relative w-full grid grid-cols-[1fr_auto] items-center">
-                <div className="text-3xl font-bold">
+                <div className="text-3xl font-bold flex flex-col gap-1">
                   <a
                     className="hover:text-gray-200"
                     href={`/armory/${char_info.name}`}
