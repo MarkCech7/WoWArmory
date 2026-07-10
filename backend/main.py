@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from rag import index_web_articles
 from contextlib import asynccontextmanager
 import uuid
-from routers import armory, leaderboards, auth
+from routers import armory, leaderboards, auth, news
 from tools import parser
 
 MAX_HISTORY_MESSAGES = 10
@@ -31,6 +31,7 @@ app.add_middleware(
 app.include_router(armory.router)
 app.include_router(leaderboards.router)
 app.include_router(auth.router)
+app.include_router(news.router)
 
 sessions: dict[str, dict] = {}
 

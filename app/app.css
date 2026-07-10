@@ -3,6 +3,8 @@
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-tooltip-bg: rgb(14, 19, 33);
+  --color-navbar-bg: rgba(28, 43, 74, 0.8);
   --color-class-warrior: #c69b6d;
   --color-class-paladin: #f48cba;
   --color-class-hunter: #aad372;
@@ -16,11 +18,11 @@
   --color-season-glad: rgb(255 128 0);
   --color-gladiator: rgb(163 53 238);
   --color-duelist: rgb(0 112 222);
-  --color-rival: rgb(73, 83, 72);
+  --color-rival: rgb(0, 222, 60);
   --color-challenger: rgb(111, 89, 70);
   --color-unrated: rgb();
   --color-content: #2b1809;
-  --color-rating: #b1997f;
+  --color-rating: #bca488; /*#b1997f;*/
   --color-active: #523620;
   --color-content-90: rgba(43, 24, 9, 0.9);
   --color-content-shadow: #190e05;
@@ -29,6 +31,7 @@
   --color-article-border: rgba(184, 132, 43, 0.4);
   --color-content-dark-100: #170e06;
   --color-content-dark-50: #1f1105;
+  --color-content-dark-150: #120a03;
   --color-content-hover: #2e1a08cb;
   --color-wins: #00ff00;
   --color-losses: #db2300;
@@ -50,17 +53,14 @@
   --color-armory-stat-name: #ffe4bf;
   --color-armory-stat-section: #3a322338;
   --color-armory-spell-name: #ffd100;
+  --color-article-content: #e7dfb9;
   --text-armory-section-title: 1.125rem;
   --text-armory-stat-section-title: 0.875rem;
+  --color-armory-pvp-banner: #59412e;
 }
 
 body {
-  background-image: url(assets/background/background.jpg);
-  background-size: cover;
-  background-repeat: no-repeat;
-  background-color: black;
-  background-position: top;
-  background-attachment: fixed;
+  background-color: var(--color-content-dark-150);
   padding-bottom: 10px;
   scrollbar-gutter: stable;
 }

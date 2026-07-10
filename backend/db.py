@@ -1,6 +1,7 @@
 import pymysql
 import os
 from dotenv import load_dotenv
+from datetime import datetime
 
 load_dotenv()
 
@@ -60,3 +61,35 @@ def get_web_connection():
         database=os.getenv("WEB_DB"),
         cursorclass=pymysql.cursors.DictCursor
     )
+
+def snapshot_arena_ratings():
+    conn = get_characters_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT guid, slot AS bracket, personalRating AS rating, 
+                       DENSE_RANK() OVER (PARTITION BY slot ORDER BY personalRating DESC) AS rank
+                FROM character_arena_stats
+                WHERE personalRating > 0
+            """)
+            current = cursor.fetchall()
+
+            for row in current:
+                cursor.execute("""
+                    SELECT rating FROM arena_rating_history
+                    WHERE guid = %s AND bracket = %s
+                    ORDER BY timestamp DESC
+                    LIMIT 1
+                """, (row["guid"], row["bracket"]))
+                last = cursor.fetchone()
+
+                if not last or last["rating"] != row["rating"]:
+                    cursor.execute("""
+                        INSERT INTO arena_rating_history 
+                        (guid, bracket, rating, rank, timestamp)
+                        VALUES (%s, %s, %s, %s, %s)
+                    """, (row["guid"], row["bracket"], row["rating"], row["rank"], datetime.now()))
+
+            conn.commit()
+    finally:
+        conn.close()

@@ -1,9 +1,9 @@
-import re
 from fastapi import APIRouter, HTTPException
 from db import get_characters_connection
 from rag import index_character
-from utils import GEM_COLOR_NAMES, OP_LESS_THAN, OP_GREATER_EQUAL, OP_GREATER_THAN, OP_EQUAL, OP_NOT_EQUAL, OP_LESS_EQUAL, apply_item_icon_override, get_class_name, get_slot_name, get_race_name, compute_average_item_level, resolve_spell_descriptions
+from utils import CLASS_TO_SPELL_CLASS_SET, ARENA_BRACKET_NAMES, GEM_COLOR_NAMES, OP_LESS_THAN, OP_GREATER_EQUAL, OP_GREATER_THAN, OP_EQUAL, OP_NOT_EQUAL, OP_LESS_EQUAL, apply_item_icon_override, get_class_name, get_slot_name, get_race_name, compute_average_item_level, resolve_spell_descriptions, calculate_win_loss_rate
 from glyph_utils import GLYPH_ICON_MAP, GLYPH_ICON_MAP_OVERRIDE
+from item_utils import calculate_weapon_dps, calculate_weapon_speed, format_spell_tooltip, format_stats, get_allowed_classes, get_item_class, get_item_flags
 
 router = APIRouter()
 
@@ -53,6 +53,9 @@ def load_character(name: str) -> dict:
                 COALESCE(itemdb_hf.SocketType2, itemdb.SocketType2) as socket_type2,
                 COALESCE(itemdb_hf.SocketType3, itemdb.SocketType3) as socket_type3,
                 COALESCE(itemdb_hf.GemProperties, itemdb.GemProperties) as gem_properties,
+                COALESCE(itemdb_hf.LimitCategory, itemdb.LimitCategory) as limit_category,
+                COALESCE(itemdb_hf.Stackable, itemdb.Stackable) as stackable,
+                COALESCE(itemdb_hf.MaxCount, itemdb.MaxCount) as max_count,           
                 COALESCE(itemdb2_hf.ClassID, itemdb2.ClassID) as class_id,
                 COALESCE(itemdb2_hf.SubClassID, itemdb2.SubClassID) as sub_class_id,
                 COALESCE(itemdb2_hf.IconFileDataID, itemdb2.IconFileDataID) as icon_file_data_id,
@@ -101,6 +104,19 @@ def load_character(name: str) -> dict:
                 if i not in ("0", "")
             })
 
+            limit_category_ids = list({
+            item["limit_category"]
+            for item in equipped_items_data
+                if item.get("limit_category") and item["limit_category"] != 0
+            })
+
+            limit_categories_by_id = {}
+            if limit_category_ids:
+                cursor.execute(
+                    f"SELECT ID, Name, Quantity FROM web.item_limit_category WHERE ID IN ({','.join(str(i) for i in limit_category_ids)})"
+                )
+                limit_categories_by_id = {row["ID"]: row for row in cursor.fetchall()}
+
             enchants_by_id = {}
             if enchant_ids:
                 cursor.execute(
@@ -121,6 +137,25 @@ def load_character(name: str) -> dict:
                 new_item = ({**item, "enchantments": enchantments})
                 new_item["slot_name"] = get_slot_name(item["inventory_type"])
                 new_item["icon_name"] = apply_item_icon_override(new_item["item_entry"], item["icon_name"])
+                new_item["stats"] = format_stats(item)
+                new_item["item_class"] = get_item_class(item["class_id"] or 0, item["sub_class_id"] or 0)
+                limit_cat = limit_categories_by_id.get(item.get("limit_category") or 0)
+                new_item["flags"] = get_item_flags(
+                    item["flags1"] or 0,
+                    item["item_name"] or "",
+                    item["item_level"] or 0,
+                    limit_cat,
+                    item["stackable"],
+                    item["max_count"]
+                )
+                new_item["allowed_classes"] = get_allowed_classes(item["allowable_class"] or -1)
+                new_item["weapon_speed"] = calculate_weapon_speed(item["item_delay"]) if item.get("item_delay") else None
+                new_item["weapon_dps"] = calculate_weapon_dps(
+                    item["min_damage1"] or 0,
+                    item["max_damage1"] or 0,
+                    item["item_delay"],
+                ) if item.get("item_delay") else None
+
                 if item["slot"] == 0:
                     meta_enchant = next(
                         (e for e in enchantments if e["index"] == 2), None
@@ -167,8 +202,16 @@ def load_character(name: str) -> dict:
                     parsed_spells.append({"spell_id": int(spell_id_str), "description": desc})
  
                 resolve_spell_descriptions(parsed_spells, cursor)
-                item["description"] = "||".join(sp["description"] for sp in parsed_spells)
+                trigger_type = item.get("trigger_type")
 
+                if parsed_spells and trigger_type is not None:
+                    item["description"] = "||".join(
+                        format_spell_tooltip(trigger_type, sp["description"])
+                        for sp in parsed_spells
+                    )
+                else:
+                    item["description"] = "||".join(sp["description"] for sp in parsed_spells)
+                    
             # char info
             cursor.execute(f"""
                 SELECT
@@ -221,6 +264,7 @@ def load_character(name: str) -> dict:
             char_class_name = get_class_name(char_class_id)
             talent_tabs = load_talents(cursor, char_guid, char_class_id, char_class_name)
             glyphs = load_glyphs(cursor, char_guid, char_class_id, char_class_name)
+            arena_stats = load_arena_stats(cursor, char_guid)
 
             cursor.execute("""
                 SELECT
@@ -378,7 +422,96 @@ def load_character(name: str) -> dict:
         "char_skills": char_skills,
         "talent_tabs": talent_tabs,
         "glyphs": glyphs,
+        "arena_stats": arena_stats,
     }
+
+def load_arena_stats(cursor, char_guid: int) -> list[dict]:
+    cursor.execute("""
+        WITH PlayerCounts AS (
+            SELECT
+                slot AS bracket,
+                COUNT(DISTINCT guid) AS total_players
+            FROM character_arena_stats
+            GROUP BY slot
+        ),
+        TitleCutoffs AS (
+            SELECT
+                bracket,
+                CEIL(total_players * 0.001) AS Rank1_Cutoff,
+                CEIL(total_players * 0.05) AS Gladiator_Cutoff,
+                CEIL(total_players * 0.10) AS Duelist_Cutoff,
+                CEIL(total_players * 0.30) AS Rival_Cutoff,
+                CEIL(total_players * 0.60) AS Challenger_Cutoff
+            FROM PlayerCounts
+        ),
+        PlayerRanks AS (
+            SELECT
+                guid,
+                slot,
+                personalRating,
+                rank,
+                seasonGames,
+                seasonWon,
+                weekWins,
+                weekGames,
+                seasonBestRating,
+                DENSE_RANK() OVER (PARTITION BY slot ORDER BY personalRating DESC) AS computed_rank
+            FROM character_arena_stats
+        )
+        SELECT
+            pr.slot AS bracket_id,
+            pr.personalRating AS personal_rating,
+            pr.rank,
+            pr.seasonGames AS season_games,
+            pr.seasonWon AS season_wins,
+            pr.weekWins AS week_wins,
+            pr.weekGames AS week_games,
+            pr.seasonBestRating AS season_best_rating,
+            pr.computed_rank,
+            CASE
+                WHEN pr.computed_rank <= tc.Rank1_Cutoff THEN 'Rank 1'
+                WHEN pr.computed_rank <= tc.Gladiator_Cutoff THEN 'Gladiator'
+                WHEN pr.computed_rank <= tc.Duelist_Cutoff THEN 'Duelist'
+                WHEN pr.computed_rank <= tc.Rival_Cutoff THEN 'Rival'
+                WHEN pr.computed_rank <= tc.Challenger_Cutoff THEN 'Challenger'
+                ELSE 'No Title'
+            END AS eligible_title
+        FROM PlayerRanks AS pr
+        INNER JOIN TitleCutoffs AS tc ON pr.slot = tc.bracket
+        WHERE pr.guid = %s
+    """, (char_guid,))
+
+    char_arena_stats = cursor.fetchall()
+
+    for bracket_stats in char_arena_stats:
+        bracket_stats["bracket_name"] = ARENA_BRACKET_NAMES.get(bracket_stats["bracket_id"])
+        bracket_stats["win_loss_rate"] = calculate_win_loss_rate(
+            bracket_stats["season_wins"], bracket_stats["season_games"]
+        )
+
+        cursor.execute("""
+        SELECT bracket, rating, timestamp
+        FROM web.arena_rating_history
+        WHERE guid = %s
+        ORDER BY timestamp ASC
+    """, (char_guid,))
+
+    history = cursor.fetchall()
+
+    history_by_bracket: dict[int, list] = {}
+    for row in history:
+        history_by_bracket.setdefault(row["bracket"], []).append({
+            "rating": row["rating"],
+            "timestamp": row["timestamp"].isoformat(),
+        })
+
+    for bracket_stats in char_arena_stats:
+        bracket_stats["rating_history"] = history_by_bracket.get(
+            bracket_stats["bracket_id"], []
+        )
+
+    return char_arena_stats
+    
 
 def load_talents(cursor, char_guid: int, char_class_id: int, char_class_name: str) -> list[dict]:
     """
@@ -608,20 +741,6 @@ def load_glyphs(cursor, char_guid: int, char_class_id: int, char_class_name: str
 
 def get_glyph_icons(cursor, rows: list[dict], char_class_id: int) -> dict[int, str]:
     """Returns a map of glyph spell_id -> icon_name of the spell it modifies."""
-    # SpellClassSet for each class (1-indexed class ID -> SpellClassSet)
-    CLASS_TO_SPELL_CLASS_SET = {
-        1: 4,   # Warrior
-        2: 10,  # Paladin
-        3: 9,   # Hunter
-        4: 8,   # Rogue
-        5: 6,   # Priest
-        6: 15,  # Death Knight
-        7: 11,  # Shaman
-        8: 3,   # Mage
-        9: 5,   # Warlock
-        11: 7,  # Druid
-    }
-
     spell_class_set = CLASS_TO_SPELL_CLASS_SET.get(char_class_id)
     if not spell_class_set:
         return {}
@@ -713,7 +832,8 @@ def build_meta_gem_condition_tooltip(condition: dict) -> list[str]:
 
 @router.get("/armory/{name}")
 def get_armory(name: str):
-    data = load_character(name)
+    name = name.lower()
+    data = load_character(name.capitalize())
 
     if not data:
         raise HTTPException(status_code=404, detail="Character not found")

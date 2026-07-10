@@ -158,5 +158,13 @@ export function Spec(props: { specId: number }) {
       src = defaulticon;
       alt = "Unknown Spec";
   }
-  return <img className="w-7 h-7" src={src} alt={alt} />;
+  return (
+    <div className="w-8 h-8 overflow-hidden border border-[#541f09]/50 group-hover:border-white/40">
+      <img
+        src={src}
+        alt={alt}
+        className="w-full h-full object-cover scale-115"
+      />
+    </div>
+  );
 }

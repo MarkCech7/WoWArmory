@@ -180,20 +180,8 @@ const TalentNode: FC<TalentNodeProps> = ({ talent }) => {
   const isMax = learned >= max && max > 0;
   const isPartial = learned > 0 && !isMax;
   const isNone = learned === 0;
-
   const borderColor = isMax ? "#f8c000" : isPartial ? "#22c55e" : "#3a3020";
-  const hoverBorderColor = isMax
-    ? "#ffd740"
-    : isPartial
-    ? "#4ade80"
-    : "#6b5a3a";
   const defaultShadow = isMax ? "0 0 4px rgba(248,192,0,0.5)" : "none";
-  const hoverShadow = isMax
-    ? "0 0 10px rgba(248,192,0,0.9), 0 0 3px rgba(248,192,0,0.7)"
-    : isPartial
-    ? "0 0 10px rgba(34,197,94,0.8), 0 0 3px rgba(34,197,94,0.6)"
-    : "0 0 7px rgba(160,120,50,0.6)";
-
   const left = colX(talent.col_index);
   const top = rowY(talent.tier_id);
 
@@ -202,7 +190,7 @@ const TalentNode: FC<TalentNodeProps> = ({ talent }) => {
   };
 
   return (
-    <Tooltip.Provider>
+    <Tooltip.Provider delayDuration={0}>
       <Tooltip.Root>
         <Tooltip.Trigger asChild>
           <div
@@ -214,7 +202,7 @@ const TalentNode: FC<TalentNodeProps> = ({ talent }) => {
               height: CELL,
               border: `1px solid ${borderColor}`,
               boxShadow: defaultShadow,
-              transition: "border-color 0.15s ease, box-shadow 0.15s ease",
+              //transition: "border-color 0.15s ease, box-shadow 0.15s ease",
             }}
             className={`cursor-default rounded-sm flex-shrink-0 ${talentBorderColor(
               isMax,
@@ -225,7 +213,7 @@ const TalentNode: FC<TalentNodeProps> = ({ talent }) => {
               src={iconUrl(talent.icon_name)}
               alt={talent.spell_name}
               className="w-full h-full block object-cover"
-              style={{ transition: "filter 0.15s ease" }}
+              //style={{ transition: "filter 0.15s ease" }}
               onError={handleImgError}
             />
             {max > 0 && (
@@ -247,7 +235,7 @@ const TalentNode: FC<TalentNodeProps> = ({ talent }) => {
           <Tooltip.Content
             side="right"
             sideOffset={8}
-            className="text-gray-300 font-medium text-xs w-80 max-w-[400px] bg-gray-900 p-[6px] rounded shadow-lg border border-gray-700 z-50"
+            className="text-gray-300 font-medium text-xs w-80 max-w-[400px] bg-tooltip-bg/90 p-[6px] rounded shadow-lg border border-white/30 z-50"
           >
             <div className="items-center gap-2">
               <div className="text-[12px]">
@@ -259,9 +247,9 @@ const TalentNode: FC<TalentNodeProps> = ({ talent }) => {
                     {talent.spell_description}
                   </div>
                 )}
-                {learned === 0 && (
-                  <div className="text-red-400 mt-[10px]">Not learned</div>
-                )}
+                {/*learned === 0 && (
+                  <div className="text-red-500/70 mt-[10px]">Not learned</div>
+                )*/}
               </div>
             </div>
             <Tooltip.Arrow className="fill-gray-700" />
@@ -383,7 +371,7 @@ const GlyphRow: FC<GlyphRowProps> = ({ glyph }) => {
   };
 
   return (
-    <Tooltip.Provider>
+    <Tooltip.Provider delayDuration={0}>
       <Tooltip.Root>
         <Tooltip.Trigger asChild>
           <div
@@ -398,7 +386,7 @@ const GlyphRow: FC<GlyphRowProps> = ({ glyph }) => {
                 width: 30,
                 height: 30,
                 flexShrink: 0,
-                transition: "filter 0.15s ease, box-shadow 0.15s ease",
+                //transition: "filter 0.15s ease, box-shadow 0.15s ease",
                 borderRadius: "2px",
                 overflow: "hidden",
               }}
@@ -422,7 +410,7 @@ const GlyphRow: FC<GlyphRowProps> = ({ glyph }) => {
           <Tooltip.Content
             side="left"
             sideOffset={8}
-            className="text-gray-300 font-medium text-xs w-72 bg-gray-900 p-[6px] rounded shadow-lg border border-gray-700 z-50"
+            className="text-gray-300 font-medium text-xs w-72 bg-tooltip-bg/90 p-[6px] rounded shadow-lg border border-white/30 z-50"
           >
             <div className="flex items-center gap-2 mb-1">
               <div className="font-semibold text-[13px] leading-tight">

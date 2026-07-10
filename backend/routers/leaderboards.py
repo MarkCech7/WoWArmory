@@ -20,9 +20,13 @@ def load_arena_ladder(bracket: int, limit: int, offset: int):
                         c.gender,
                         cas.seasonWon AS season_wins,
                         cas.seasonGames AS season_games,
+                        r.name AS realm_name,
                         DENSE_RANK() OVER (PARTITION BY cas.slot ORDER BY cas.personalRating DESC) AS rank
                     FROM character_arena_stats AS cas
                     INNER JOIN characters AS c ON cas.guid = c.guid
+                    LEFT JOIN auth.account a ON c.account = a.id
+                    LEFT JOIN auth.realmcharacters rc ON rc.acctid = a.id
+                    LEFT JOIN auth.realmlist r ON r.id = rc.realmid
                     WHERE cas.slot = %s
                 ),
                 PlayerCounts AS (
@@ -54,6 +58,7 @@ def load_arena_ladder(bracket: int, limit: int, offset: int):
                         rp.gender,
                         rp.season_wins,
                         rp.season_games,
+                        rp.realm_name,
                         (
                             SELECT tt.Name
                             FROM character_talent ct
@@ -101,6 +106,7 @@ def load_arena_ladder(bracket: int, limit: int, offset: int):
                     spec,
                     spec_name,
                     title,
+                    realm_name,
                     (SELECT COUNT(*) FROM FinalData) AS total_count
                 FROM FinalData
                 ORDER BY rating DESC, rank
@@ -110,7 +116,7 @@ def load_arena_ladder(bracket: int, limit: int, offset: int):
             for row in char_info:
                 row["class_name"] = get_class_name(row["class"])
                 row["spec_name"] = row["spec_name"] or ""
-                row["spec"] = row["spec"] or ""     
+                row["spec"] = row["spec"] or ""
 
             return char_info
         

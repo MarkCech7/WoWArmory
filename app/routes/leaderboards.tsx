@@ -1,11 +1,12 @@
 import type { Route } from "./+types/leaderboards";
 import { redirect, NavLink } from "react-router";
-import { CharRace, Faction } from "~/components/race";
+import { CharRace, Faction, RaceGenderClass } from "~/components/race";
 import { Class, NameColor } from "~/components/class";
 import { Spec } from "~/components/specialization";
-import { RankIcon } from "~/components/cutoffs";
+import { LadderRankIcon } from "~/components/arena-cutoffs";
 import { SearchBox } from "./home";
 import type { ReactNode } from "react";
+import { Tooltip } from "radix-ui";
 
 type ArenaPlayer = {
   guid: number;
@@ -22,13 +23,14 @@ type ArenaPlayer = {
   spec: number | null;
   title: string;
   total_count: number;
+  realm_name: string;
 };
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   let ladderType: number;
   let pageParam = new URL(request.url).searchParams.get("page") || "1";
   let page = parseInt(pageParam);
-  let limit = 10;
+  let limit = 20;
   let offset = (page - 1) * limit;
 
   if (params.type === "2v2") {
@@ -36,7 +38,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   } else if (params.type === "3v3") {
     ladderType = 1;
   } else {
-    return redirect("/leaderboards/2v2");
+    ladderType = 2;
   }
 
   const response = await fetch(
@@ -92,9 +94,12 @@ function Pagination(props: {
   );
 }
 
-function HeaderCell(props: { children: ReactNode }) {
+function HeaderCell(props: { children: ReactNode; width?: string }) {
   return (
-    <th className="text-white/75 bg-black/20 not-first:border-l border-white/25 p-1.5 border-b">
+    <th
+      className="text-article-name bg-black/20 not-first:border-l border-white/25 p-1.5 border-b"
+      style={{ width: props.width }}
+    >
       {props.children}
     </th>
   );
@@ -107,54 +112,78 @@ function TableCell(props: { children: ReactNode }) {
 export default function Leaderboard(props: Route.ComponentProps) {
   let { page, totalPages } = props.loaderData;
   return (
-    <div className="flex flex-col items-center max-w-[1300px] mx-auto gap-0.5 pt-5">
-      <div className="flex justify-center w-auto p-2 rounded-md bg-content-dark-50 text-article-name">
-        <h1 className="font-bold p-2">{props.params.type} Arena Ladder</h1>
+    <div className="flex flex-col max-w-[1500px] mx-auto gap-0.5 pt-5 pl-10 pr-10">
+      <div className="w-auto p-15 text-article-name h-68">
+        <div className="w-[580px]">
+          <h1 className="font-bold text-5xl">
+            {props.params.type} Arena Leaderboard
+          </h1>
+          <div className="text-lg mt-5">
+            <p>
+              Elite heroes of the Alliance and the Horde fight for glory in
+              Arenas. The top players of both factions are immortalized here.
+            </p>
+          </div>
+        </div>
       </div>
-      <div className="bg-content-dark-50 rounded-[12px] overflow-hidden">
+      <div className="overflow-hidden">
         <table className="table-fixed w-full">
-          <thead>
+          <thead className="bg-content-dark-50/85">
             <tr>
-              <HeaderCell>Rank</HeaderCell>
-              <HeaderCell>Race</HeaderCell>
-              <HeaderCell>
+              <HeaderCell width="10%">Rank</HeaderCell>
+              <HeaderCell width="23%">
                 <div className="pl-4 text-left">Player</div>
               </HeaderCell>
-              <HeaderCell>Faction</HeaderCell>
-              <HeaderCell>Rating</HeaderCell>
-              <HeaderCell>Wins</HeaderCell>
-              <HeaderCell>Losses</HeaderCell>
+              <HeaderCell width="10%">Specialization</HeaderCell>
+              <HeaderCell width="10%">Faction</HeaderCell>
+              <HeaderCell width="17%">Realm</HeaderCell>
+              <HeaderCell width="10%">Rating</HeaderCell>
+              <HeaderCell width="10%">Wins</HeaderCell>
+              <HeaderCell width="10%">Losses</HeaderCell>
             </tr>
           </thead>
           <tbody>
             {props.loaderData.ladder.map(
               (player: ArenaPlayer, index: number) => (
-                <tr key={index}>
+                <tr
+                  key={index}
+                  className={`group hover:brightness-115 hover:bg-content-hover ${
+                    index % 2 === 1
+                      ? "bg-content-dark-150/75"
+                      : "bg-content-dark-50/75"
+                  }`}
+                >
                   <TableCell>
                     <div className="text-center font-medium text-rating">
                       {player.rank}
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-center">
-                      <CharRace raceId={player.race} gender={player.gender} />
-                      <Class class={player.class_name} />
-                      <Spec specId={Number(player.spec)} />
-                    </div>
-                  </TableCell>
-                  <TableCell>
                     <NameColor class={player.class_name}>
-                      <div className="pl-4">
+                      <div className="pl-4 flex content-center">
                         <a
-                          href={`/armory/${player.name}`}
+                          href={`/armory/${player.name.toLowerCase()}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="hover:text-white"
+                          className="flex items-center gap-2 group-hover:text-white/85"
                         >
-                          {player.name}
+                          <RaceGenderClass
+                            raceId={player.race}
+                            gender={player.gender}
+                            classId={player.class}
+                            guid={player.guid}
+                          />
+                          <span>{player.name}</span>
                         </a>
                       </div>
                     </NameColor>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-center">
+                      {/*<CharRace raceId={player.race} gender={player.gender} />
+                      <Class class={player.class_name} />*/}
+                      <Spec specId={Number(player.spec)} />
+                    </div>
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-center">
@@ -162,11 +191,14 @@ export default function Leaderboard(props: Route.ComponentProps) {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <RankIcon title={player.title}>
-                      <div className="text-rating font-medium">
-                        {player.rating}
-                      </div>
-                    </RankIcon>
+                    <div className="text-rating font-medium flex justify-center group-hover:text-white/85">
+                      {player.realm_name}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <LadderRankIcon title={player.title}>
+                      <div className="font-medium">{player.rating}</div>
+                    </LadderRankIcon>
                   </TableCell>
                   <TableCell>
                     <div className="text-wins text-center">

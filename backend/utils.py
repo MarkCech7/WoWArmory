@@ -9,7 +9,7 @@ CLASS_NAMES = {
     6: "Death Knight",
     7: "Shaman",
     8: "Mage",
-    10: "Warlock",
+    9: "Warlock",
     11: "Druid",
 }
 
@@ -54,6 +54,26 @@ RACE_NAMES = {
     11: "Draenei",
 }
 
+ARENA_BRACKET_NAMES = {
+    0: "2v2 Arena Battles",
+    1: "3v3 Arena Battles",
+    2: "5v5 Arena Battles",
+}
+
+# SpellClassSet for each class (1-indexed class ID -> SpellClassSet)
+CLASS_TO_SPELL_CLASS_SET = {
+    1: 4,   # Warrior
+    2: 10,  # Paladin
+    3: 9,   # Hunter
+    4: 8,   # Rogue
+    5: 6,   # Priest
+    6: 15,  # Death Knight
+    7: 11,  # Shaman
+    8: 3,   # Mage
+    9: 5,   # Warlock
+    11: 7,  # Druid
+}
+
 ALLIANCE_RACES = {1, 3, 4, 7, 11}  # Human, Dwarf, Night Elf, Gnome, Draenei
 HORDE_RACES = {2, 5, 6, 8, 10}     # Orc, Undead, Tauren, Troll, Blood Elf
 GEAR_SLOTS = {0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}
@@ -64,8 +84,8 @@ CURRENT_MAX_LEVEL = 80
 # mapping of item Id to item Name for overriding
 ITEM_ICON_OVERRIDES = {
     51475: "inv_gauntlets_100_paladin",
-    50706: "spell_holy_championsbond",
-    47131: "inv_misc_token_argentdawn3",
+    #50706: "spell_holy_championsbond",
+    #47131: "inv_misc_token_argentdawn3",
 }
 
 OP_LESS_THAN     = 2  # 
@@ -126,8 +146,7 @@ def compute_average_item_level(equipped_items: list[dict]) -> float:
 #   $71905s1   $71904a1   $73422d   $71905u   $/1000;s1   $s2
 # Groups: (divisor|None, spell_id|"", token_type, effect_index|"")
 # Matches arithmetic expression tokens like ${8-1}, ${10+2}, ${4*3}
-_TOKEN_RE = re.compile(r'\$(?:([\*\/])(\d+);)?(\d*)([suadmoit])(\d*)')
-
+_TOKEN_RE = re.compile(r'\$(?:([\*\/])(\d+);)?(\d*)([suadmoitnhx])(\d*)')
 
 def _extract_spell_ids(descriptions: list[str]) -> set[int]:
     ids = set()
@@ -137,11 +156,15 @@ def _extract_spell_ids(descriptions: list[str]) -> set[int]:
             continue
 
         for m in _TOKEN_RE.finditer(desc):
-            spell_id_str = m.group(2)
+            spell_id_str = m.group(2)  # z operator/factor časti
+            ref_spell_str = m.group(3)  # priama referencia napr $72412s1
 
             if spell_id_str:
                 ids.add(int(spell_id_str))
-    
+
+            if ref_spell_str and len(ref_spell_str) > 3:  # spell ID sú dlhšie ako index
+                ids.add(int(ref_spell_str))
+
     return ids
 
 
@@ -184,8 +207,10 @@ def _fetch_spell_data(cursor, spell_ids: set[int]) -> dict:
         WHERE SpellID IN ({ids_sql})
     """)
     for row in cursor.fetchall():
-        data[row["SpellID"]]["proc_chance"] = row["ProcChance"]
-        data[row["SpellID"]]["proc_charges"] = row["ProcCharges"]
+        sid = int(row["SpellID"])
+        if sid in data:
+            data[sid]["proc_chance"] = row["ProcChance"]
+            data[sid]["proc_charges"] = row["ProcCharges"]
 
     # SpellAuraOptions: stack count ($u token)
     cursor.execute(f"""
@@ -319,7 +344,9 @@ def _resolve_token(
         return str(int(seconds) if seconds == int(seconds) else round(seconds, 1))
 
     elif token_type == "h":
-        return str(entry["proc_chance"])
+        print(f"[h token] sid={sid}, proc_chance={entry['proc_chance']}")
+        chance = min(entry["proc_chance"], 100)
+        return str(chance)
 
     elif token_type == "n":
         return str(entry["proc_charges"])
@@ -343,6 +370,8 @@ def resolve_spell_descriptions(items: list[dict], cursor) -> None:
 
     for item in items:
         raw = item.get("Description") or item.get("description")
+        current_spell_id = item.get("spell_id")
+
         if not raw:
             continue
 
@@ -381,17 +410,11 @@ def resolve_spell_descriptions(items: list[dict], cursor) -> None:
 
         resolved = re.sub(r'\$\{([^}]+)\}', resolve_inner, resolved)
 
-        # strip player-dependent tokens that can't be resolved without game context
-        resolved = re.sub(
-            r'\$(?:RAP|AP|SPH|SPI|SPS|sps|rwb|RWB|mwb|MWB|mws|MWS|mw|MW|b[1-3]?|B[1-3]?)',
-            '0',
-            resolved
-        )
-
         if "Description" in item:
             item["Description"] = resolved
         else:
             item["description"] = resolved
+
 
 def resolve_single_spell_description(spell_id: int, description: str, cursor) -> str:
     item = {"spell_id": spell_id, "description": description}
@@ -399,32 +422,8 @@ def resolve_single_spell_description(spell_id: int, description: str, cursor) ->
 
     return item["description"]
 
-
-
-META_GEM_REQUIREMENTS = {
-    41398: """Requires at least 1 Red Gem
-    Requires at least 1 Yellow Gem
-    Requires at least 1 Blue Gem""",
-    41285: "Requires at least 2 Blue Gems",
-    41380: """Requires at least 2 Blue Gems
-    Requires at least 1 Red Gem""",
-    41401: """Requires at least 1 Red Gem
-    Requires at least 1 Yellow Gem
-    Requires at least 1 Blue Gem""",
-    41400: """Requires at least 1 Red Gem
-    Requires at least 1 Yellow Gem
-    Requires at least 1 Blue Gem""",
-    41333: "Requires at least 3 Red Gems",
-    41396: """Requires at least 2 Red Gems
-    Requires at least 1 Blue Gem""",
-    25896: "Requires at least 3 Blue Gems",
-    41376: "Requires at least 2 Red Gems",
-    41377: """Requires at least 2 Blue Gems
-    Requires at least 1 Red Gem""",
-    41381: """Requires at least 2 Yellow Gems
-    Requires at least 1 Blue Gem""",
-    32409: """Requires at least 2 Red Gems
-    Requires at least 2 Yellow Gems
-    Requires at least 2 Blue Gems""",
-    41397: "Requires at least 3 Blue Gems", #todo powerful earthsiege is last in dict
-}
+def calculate_win_loss_rate(wins: int, games: int) -> int:
+    if games == 0:
+        return 0
+    
+    return str(round((wins / games) * 100)) + "%"

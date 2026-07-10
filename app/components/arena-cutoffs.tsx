@@ -22,23 +22,68 @@ export function RankColor(props: { title: string; children: ReactNode }) {
       rankColor = "text-rival";
       break;
     case "Challenger":
-      rankColor = "text-challenger";
+    case "No Title":
+    default:
+      rankColor = "text-white/75";
+      break;
+  }
+  return <div className={`${rankColor}`}>{props.children}</div>;
+}
+
+export function LadderRankIcon(props: { title: string; children: ReactNode }) {
+  let src = "";
+  let alt = "";
+  let rankColor = "";
+
+  switch (props.title) {
+    case "Rank 1":
+      src = seasonglad;
+      alt = "Season Gladiator";
+      rankColor = "text-season-glad";
+      break;
+    case "Gladiator":
+      src = gladiator;
+      alt = "Gladiator";
+      rankColor = "text-gladiator";
+      break;
+    case "Duelist":
+      src = duelist;
+      alt = "Duelist";
+      rankColor = "text-duelist";
+      break;
+    case "Rival":
+      src = rival;
+      alt = "Rival";
+      rankColor = "text-green-500";
+      break;
+    case "Challenger":
+      src = challenger;
+      alt = "Challenger";
+      rankColor = "text-white/75";
       break;
     case "No Title":
-      rankColor = "text-unrated";
+      src = unrated;
+      alt = "Unrated";
+      rankColor = "text-white/60";
   }
   return (
-    <td className={`${rankColor} relative font-semibold`}>
-      <span className="absolute top-1/2 left-1/2 -translate-1/2">
-        {props.children}
-      </span>
-    </td>
+    <div className="flex justify-center">
+      <div className="flex items-center gap-1.5">
+        <img className="w-7 h-7" src={src} alt={alt} />
+        <div
+          className={`rating w-9 shrink-0 ${rankColor} group-hover:saturate-105`}
+        >
+          {props.children}
+        </div>
+      </div>
+    </div>
   );
 }
 
-export function RankIcon(props: { title: string; children: ReactNode }) {
+export function ArmoryRankIcon(props: { title: string; children: ReactNode }) {
   let src = "";
   let alt = "";
+
   switch (props.title) {
     case "Rank 1":
       src = seasonglad;
@@ -65,10 +110,10 @@ export function RankIcon(props: { title: string; children: ReactNode }) {
       alt = "Unrated";
   }
   return (
-    <div className="flex justify-center">
-      <div className="flex items-center gap-1.5">
-        <img className="w-7 h-7" src={src} alt={alt} />
-        <div className="rating w-9 shrink-0">{props.children}</div>
+    <div>
+      <div className="flex flex-row items-center gap-2">
+        <img className="w-10 h-10" src={src} alt={alt} />
+        {props.children}
       </div>
     </div>
   );

@@ -9,3 +9,7 @@ export function CustomNavLink(props: NavLinkProps) {
     />
   );
 }
+
+export function IconNavLink(props: NavLinkProps) {
+  return <NavLink {...props} />;
+}
